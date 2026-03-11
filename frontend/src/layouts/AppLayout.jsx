@@ -107,6 +107,27 @@ const AppSidebar = () => {
           key: 'masterlist',
           label: 'Master List',
         },
+        {
+          key: 'myenquiries',
+          label: 'My Enquiries',
+        },
+        {
+          key: 'allenquiries',
+          label: 'All Enquiries',
+        },
+        
+        {
+          key: 'quotationlist',
+          label: 'Quotation List',
+        },
+        {
+          key: 'itemlist',
+          label: 'Item List',
+        },
+        {
+          key: 'itemgrouplist',
+          label: 'Item Group',
+        },
         
       ],
     },

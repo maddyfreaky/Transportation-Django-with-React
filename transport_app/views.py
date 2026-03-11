@@ -9,10 +9,15 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status
 from .serializers import RegisterSerializer, MasterOptionSerializer
-from .models import MasterOption
+from .models import MasterOption, Enquiry
 from django.core.paginator import Paginator
 from django.db.models import Q
 import pandas as pd
+from .serializers import EnquirySerializer
+from .models import Quotation, Item, ItemGroup
+from .serializers import QuotationSerializer, ItemSerializer, ItemGroupSerializer
+
+
 
 
 
@@ -347,4 +352,221 @@ class MasterOptionBulkUploadAPIView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
  
- 
+class EnquiryCreateView(APIView):
+
+    def post(self, request):
+
+        serializer = EnquirySerializer(
+            data=request.data,
+            context={"request": request}   # ⭐ IMPORTANT
+        )
+
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+
+from rest_framework.generics import ListAPIView
+
+    
+class UserEnquiryListView(ListAPIView):
+    serializer_class = EnquirySerializer
+
+    def get_queryset(self):
+        return Enquiry.objects.filter(
+            created_by=self.request.user
+        ).order_by("-created_at")
+    
+
+class AllEnquiryListView(ListAPIView):
+    queryset = Enquiry.objects.all().order_by("-created_at")
+    serializer_class = EnquirySerializer
+
+from rest_framework.generics import RetrieveUpdateAPIView
+
+
+class EnquiryDetailView(RetrieveUpdateAPIView):
+    queryset = Enquiry.objects.all()
+    serializer_class = EnquirySerializer
+
+
+class QuotationListCreateAPIView(APIView):
+
+    # GET - List all quotations
+    def get(self, request):
+        quotations = Quotation.objects.all()
+        serializer = QuotationSerializer(quotations, many=True)
+        return Response(serializer.data)
+
+    # POST - Create new quotation
+    def post(self, request):
+        serializer = QuotationSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from .models import Quotation
+
+class NextQuotationIdAPIView(APIView):
+    def get(self, request):
+        last = Quotation.objects.order_by('-quotation_id').first()
+
+        if last:
+            next_id = str(int(last.quotation_id) + 1)
+        else:
+            next_id = "10000"
+
+        return Response({"quotation_id": next_id})
+
+class QuotationDetailAPIView(APIView):
+
+    # Helper method
+    def get_object(self, pk):
+        try:
+            return Quotation.objects.get(pk=pk)
+        except Quotation.DoesNotExist:
+            return None
+
+    # GET single quotation
+    def get(self, request, pk):
+        quotation = self.get_object(pk)
+        if not quotation:
+            return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = QuotationSerializer(quotation)
+        return Response(serializer.data)
+
+    # PUT - Update quotation
+    def put(self, request, pk):
+        quotation = self.get_object(pk)
+        if not quotation:
+            return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = QuotationSerializer(quotation, data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    # DELETE - Delete quotation
+    def delete(self, request, pk):
+        quotation = self.get_object(pk)
+        if not quotation:
+            return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        quotation.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    
+
+class ItemGroupListCreateAPIView(APIView):
+
+    def get(self, request):
+        groups = ItemGroup.objects.all()
+        serializer = ItemGroupSerializer(groups, many=True)
+        return Response(serializer.data)
+
+    def post(self, request):
+        serializer = ItemGroupSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class ItemGroupDetailAPIView(APIView):
+
+    def get_object(self, pk):
+        try:
+            return ItemGroup.objects.get(pk=pk)
+        except ItemGroup.DoesNotExist:
+            return None
+
+    def get(self, request, pk):
+        group = self.get_object(pk)
+        if not group:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        serializer = ItemGroupSerializer(group)
+        return Response(serializer.data)
+
+    def put(self, request, pk):
+        group = self.get_object(pk)
+        if not group:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        serializer = ItemGroupSerializer(group, data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete(self, request, pk):
+        group = self.get_object(pk)
+        if not group:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        group.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# -------------------------------
+# Item APIs
+# -------------------------------
+class ItemListCreateAPIView(APIView):
+
+    def get(self, request):
+        items = Item.objects.select_related("item_group").all()
+        serializer = ItemSerializer(items, many=True)
+        return Response(serializer.data)
+
+    def post(self, request):
+        serializer = ItemSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class ItemDetailAPIView(APIView):
+
+    def get_object(self, pk):
+        try:
+            return Item.objects.get(pk=pk)
+        except Item.DoesNotExist:
+            return None
+
+    def get(self, request, pk):
+        item = self.get_object(pk)
+        if not item:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        serializer = ItemSerializer(item)
+        return Response(serializer.data)
+
+    def put(self, request, pk):
+        item = self.get_object(pk)
+        if not item:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        serializer = ItemSerializer(item, data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete(self, request, pk):
+        item = self.get_object(pk)
+        if not item:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        item.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

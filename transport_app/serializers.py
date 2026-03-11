@@ -4,6 +4,8 @@ import re
 from django.contrib.auth.models import User
 from rest_framework import serializers
 from .models import MasterOption
+from .models import Enquiry, Cargo, Routing, ShippingInfo
+from .models import Quotation,ItemGroup,Item
  
  
 class RegisterSerializer(serializers.Serializer):
@@ -100,4 +102,87 @@ class MasterOptionSerializer(serializers.ModelSerializer):
         return attrs
  
  
+class RoutingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Routing
+        exclude = ["enquiry"]
+
+
+class CargoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Cargo
+        exclude = ["enquiry"]
+
+from .utils import generate_enquiry_number
+
+class ShippingInfoSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = ShippingInfo
+        exclude = ["enquiry"]
+
+
+class EnquirySerializer(serializers.ModelSerializer):
+
+    cargo = CargoSerializer(many=True, required=False)
+    routing = RoutingSerializer(many=True, required=False)
+    shipping_info = ShippingInfoSerializer(required=False)
+
+    class Meta:
+        model = Enquiry
+        fields = "__all__"
+
+    def create(self, validated_data):
+
+        cargo_data = validated_data.pop("cargo", [])
+        routing_data = validated_data.pop("routing", [])
+        shipping_data = validated_data.pop("shipping_info", None)
+
+        request = self.context["request"]
+
+        enquiry = Enquiry.objects.create(
+            enquiry_number=generate_enquiry_number(),
+            created_by=request.user,
+            **validated_data
+        )
+
+        if shipping_data:
+            ShippingInfo.objects.create(
+                enquiry=enquiry,
+                **shipping_data
+            )
+
+        for item in cargo_data:
+            Cargo.objects.create(enquiry=enquiry, **item)
+
+        for route in routing_data:
+            Routing.objects.create(enquiry=enquiry, **route)
+
+        return enquiry
+    
+
+class QuotationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Quotation
+        fields = '__all__'
+
+
+class ItemGroupSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ItemGroup
+        fields = "__all__"
+
+
+class ItemSerializer(serializers.ModelSerializer):
+
+    item_group_name = serializers.ReadOnlyField(source="item_group.group_name")
+
+    class Meta:
+        model = Item
+
+        fields = "__all__"
+
+    
+
+
  

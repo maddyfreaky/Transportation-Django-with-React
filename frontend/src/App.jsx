@@ -8,6 +8,17 @@ import AppSidebar from "./layouts/AppLayout";
 import EnquiryForm from "./pages/EnquiryForm";
 import EnquiryMaster from "./pages/EnquiryMaster";
 import MasterList from "./pages/MasterList";
+import MyEnquiries from "./pages/MyEnquiries";
+import AllEnquiries from "./pages/AllEnquiries";
+import ReviewEnquiry from "./pages/ReviewEnquiry";
+import CreateQuotation from "./pages/CreateQuotation";
+import QuotationList from "./pages/QuotationList";
+import EditQuotation from "./pages/EditQuotation";
+import ItemList from "./pages/ItemList";
+import CreateItem from "./pages/CreateItem";
+import ItemGroupList from "./pages/ItemGroupList";
+import CreateItemGroup from "./pages/CreateItemGroup";
+import EditItem from "./pages/EditItem";
 
 function App() {
   return (
@@ -41,6 +52,106 @@ function App() {
           element={
             <ProtectedRoute>
               <Dashboard />
+            </ProtectedRoute>
+          }
+        />
+
+         <Route
+          path="/itemgrouplist"
+          element={
+            <ProtectedRoute>
+              <ItemGroupList />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/ItemGroup/create"
+          element={
+            <ProtectedRoute>
+              <CreateItemGroup />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/itemlist"
+          element={
+            <ProtectedRoute>
+              <ItemList />
+            </ProtectedRoute>
+          }
+        />
+
+         <Route
+          path="/Item/create"
+          element={
+            <ProtectedRoute>
+              <CreateItem />
+            </ProtectedRoute>
+          }
+        />
+
+         <Route
+          path="/Item/edit/:id"
+          element={
+            <ProtectedRoute>
+              <EditItem />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/Quotation/edit/:id"
+          element={
+            <ProtectedRoute>
+              <EditQuotation />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/quotationlist"
+          element={
+            <ProtectedRoute>
+              <QuotationList />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/createquotation"
+          element={
+            <ProtectedRoute>
+              <CreateQuotation />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/allenquiries"
+          element={
+            <ProtectedRoute>
+              <AllEnquiries />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/review-enquiry/:id"
+          element={
+            <ProtectedRoute>
+              <ReviewEnquiry />
+            </ProtectedRoute>
+          }
+        />
+        
+
+        <Route
+          path="/myenquiries"
+          element={
+            <ProtectedRoute>
+              <MyEnquiries />
             </ProtectedRoute>
           }
         />

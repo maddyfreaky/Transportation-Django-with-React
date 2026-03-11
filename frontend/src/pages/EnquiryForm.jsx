@@ -103,17 +103,61 @@ const SHIPPING_CONFIG = {
  
   custom: "sameAsFreight",
 };
+
+const CONSIGNEE_OPTIONS = [
+  "Manufacturer",
+  "Trader",
+  "Merchandiser",
+];
+
+const CLEARANCE_OPTIONS = [
+  "FTWZ (Free Trade Warehousing Zone)",
+  "License",
+  "Scheme",
+  "Duty",
+  "Non Duty",
+  "CFS Clearance",
+  "Factory Clearance",
+  "OnWheel Clearance",
+];
+
+const DELIVERY_TYPE_OPTIONS = [
+  "Cargo Delivery",
+  "Container Delivery",
+];
+
+const CARGO_TYPE_OPTIONS = [
+  "General",
+  "DG",
+  "Reefer",
+];
+
+const PACKING_TYPE_OPTIONS = [
+  "PKGS",
+  "Drums",
+  "Jumbo bags",
+  "Pallets",
+  "Carton",
+  "Full pack",
+];
  
-const EnquiryForm = () => {
-  const [form] = Form.useForm();
+const EnquiryForm = ({ hideSubmit = false, form: externalForm }) => {
+
+  const [internalForm] = Form.useForm();
+  const form = externalForm || internalForm;
+
   const [incotermsOptions, setIncotermsOptions] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [portOptions, setPortOptions] = useState([]);
+const [airportOptions, setAirportOptions] = useState([]);
+const [cfsOptions, setCfsOptions] = useState([]);
+const [containerOptions, setContainerOptions] = useState([]);
  
   const service = Form.useWatch("service", form);
   const nature = Form.useWatch("nature", form);
   const transport = Form.useWatch("transport", form);
   const incoterms = Form.useWatch("incoterms", form);
-
+ 
 /* Incoterm groups */
 const PICKUP_ONLY = ["EXW-EX Works", "CIF-Cost, Insurance and Freight"];
 const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpaid", "DPU-Delivered At Place Unloaded", "DAP-Delivered at Place"];
@@ -121,10 +165,10 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
   useEffect(() => {
   form.setFieldValue("airports", [{}]);
   form.setFieldValue("ports", [{}]);
-
+ 
   /* Reset cargo dimension when switching transport */
   const cargo = form.getFieldValue("cargo") || [];
-
+ 
   const updatedCargo = cargo.map((item) => {
     if (transport === "air" && item?.dimensionUnit === "mm") {
       return {
@@ -135,10 +179,10 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
     }
     return item;
   });
-
+ 
   form.setFieldValue("cargo", updatedCargo);
 }, [transport]);
-
+ 
  
   // Fetch incoterms options when component mounts
  useEffect(() => {
@@ -146,7 +190,7 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
     setLoading(true);
     try {
       const res = await api.get("api/master-options/list/?type=incoterms");
-      setIncotermsOptions(res.data.results || []);
+      setIncotermsOptions(res.data.results);
      
     } catch (error) {
       console.error(error);
@@ -159,19 +203,58 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
   fetchIncoterms();
 }, []);
 
+useEffect(() => {
+  const fetchMasters = async () => {
+    try {
+      const [ports, airports, cfs, containers] = await Promise.all([
+        api.get("api/master-options/list/?type=port"),
+        api.get("api/master-options/list/?type=airport"),
+        api.get("api/master-options/list/?type=cfs"),
+        api.get("api/master-options/list/?type=container"),
+      ]);
+
+      setPortOptions(ports.data.results);
+      setAirportOptions(airports.data.results);
+      setCfsOptions(cfs.data.results);
+      setContainerOptions(containers.data.results);
+      
+
+    } catch (err) {
+      message.error("Failed to load master data");
+    }
+  };
+
+  fetchMasters();
+  
+}, []);
+ 
+console.log(containerOptions)
   useEffect(() => {
   const cargo = form.getFieldValue("cargo") || [];
 
+  const updatedCargo = cargo.map((item) => {
+  if (transport === "air") {
+    return {
+      ...item,
+      noOfContainer: undefined,
+      containerType: undefined,
+    };
+  }
+  return item;
+});
+
+form.setFieldValue("cargo", updatedCargo);
+ 
   cargo.forEach((item, index) => {
     if (!item) return;
-
+ 
     /* ❌ Remove invalid MM when switching to AIR */
     if (transport === "air" && item.dimensionUnit === "mm") {
       form.setFieldValue(["cargo", index, "dimensionUnit"], undefined);
       form.setFieldValue(["cargo", index, "volume"], undefined);
       return;
     }
-
+ 
     /* ✅ Recalculate automatically */
     if (
       item.length &&
@@ -181,8 +264,8 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
       item.dimensionUnit
     ) {
       let volume = 0;
-
-      /*  AIR */
+ 
+      /* ✈️ AIR */
       if (transport === "air") {
         if (item.dimensionUnit === "cm") {
           volume =
@@ -194,8 +277,8 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
             item.packages;
         }
       }
-
-      /* SEA */
+ 
+      /* 🚢 SEA */
       else if (transport === "seaFCL" || transport === "seaLCL") {
         if (item.dimensionUnit === "cm") {
           volume =
@@ -211,7 +294,7 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
             item.packages;
         }
       }
-
+ 
       form.setFieldValue(
         ["cargo", index, "volume"],
         Number(volume.toFixed(3))
@@ -219,7 +302,7 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
     }
   });
 }, [transport]);
-
+ 
  
  
   /* ========== FIELD RENDERER ========== */
@@ -236,12 +319,79 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
             >
               {incotermsOptions.map((option) => (
                 <Option key={option.id} value={option.value}>
-                  {option.value}
+                  {option.label}
                 </Option>
               ))}
             </SearchSelect>
           );
         }
+        if (field.name === "consigneeCategory") {
+  return (
+    <Select>
+      {CONSIGNEE_OPTIONS.map((opt) => (
+        <Option key={opt} value={opt}>{opt}</Option>
+      ))}
+    </Select>
+  );
+}
+
+if (field.name === "clearanceType") {
+  return (
+    <Select>
+      {CLEARANCE_OPTIONS.map((opt) => (
+        <Option key={opt} value={opt}>{opt}</Option>
+      ))}
+    </Select>
+  );
+}
+
+if (field.name === "deliveryType") {
+  return (
+    <Select>
+      {DELIVERY_TYPE_OPTIONS.map((opt) => (
+        <Option key={opt} value={opt}>{opt}</Option>
+      ))}
+    </Select>
+  );
+}
+
+if (
+  field.name === "pickupAirport"
+) {
+  return (
+    <SearchSelect>
+      {airportOptions.map((opt) => (
+        <Option key={opt.id} value={opt.value}>
+          {opt.label}
+        </Option>
+      ))}
+    </SearchSelect>
+  );
+}
+
+if (field.name === "pickupCFS") {
+  return (
+    <SearchSelect>
+      {cfsOptions.map((opt) => (
+        <Option key={opt.id} value={opt.value}>
+          {opt.label}
+        </Option>
+      ))}
+    </SearchSelect>
+  );
+}
+
+if (field.name === "containerType") {
+  return (
+    <SearchSelect>
+      {containerOptions.map((opt) => (
+        <Option key={opt.id} value={opt.value}>
+          {opt.label}
+        </Option>
+      ))}
+    </SearchSelect>
+  );
+}
         return <SearchSelect placeholder={`Select ${field.label}`} />;
  
       case "input":
@@ -263,7 +413,13 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
                           name={[field.name, "loading"]}
                           label="Airport of Loading"
                         >
-                          <SearchSelect />
+                          <SearchSelect>
+                            {airportOptions.map((opt) => (
+                              <Option key={opt.id} value={opt.value}>
+                                {opt.label}
+                              </Option>
+                            ))}
+                          </SearchSelect>
                         </Form.Item>
                       </Col>
  
@@ -272,7 +428,13 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
                           name={[field.name, "discharge"]}
                           label="Airport of Discharge"
                         >
-                          <SearchSelect />
+                          <SearchSelect>
+  {airportOptions.map((opt) => (
+    <Option key={opt.id} value={opt.value}>
+      {opt.label}
+    </Option>
+  ))}
+</SearchSelect>
                         </Form.Item>
                       </Col>
  
@@ -317,7 +479,13 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
                           name={[field.name, "loading"]}
                           label="Port of Loading"
                         >
-                          <SearchSelect />
+                          <SearchSelect>
+  {portOptions.map((opt) => (
+    <Option key={opt.id} value={opt.value}>
+      {opt.label}
+    </Option>
+  ))}
+</SearchSelect>
                         </Form.Item>
                       </Col>
  
@@ -326,7 +494,13 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
                           name={[field.name, "discharge"]}
                           label="Port of Discharge"
                         >
-                          <SearchSelect />
+                          <SearchSelect>
+  {portOptions.map((opt) => (
+    <Option key={opt.id} value={opt.value}>
+      {opt.label}
+    </Option>
+  ))}
+</SearchSelect>
                         </Form.Item>
                       </Col>
  
@@ -362,21 +536,21 @@ const PICKUP_AND_DELIVERY = ["DDP-Delivered Duty Paid", "DDU-Delivered Duty Unpa
  
   const getShippingFields = () => {
   if (!service || !nature || !transport) return [];
-
+ 
   let config = SHIPPING_CONFIG[service];
-
+ 
   if (config === "sameAsFreight") {
     config = SHIPPING_CONFIG["freight"];
   }
-
+ 
   let transportConfig = config?.[transport];
-
+ 
   if (transportConfig === "sameAsSeaFCL") {
     transportConfig = config["seaFCL"];
   }
-
+ 
   let fields = [...(transportConfig?.[nature] || [])];
-
+ 
   /* ✅ Add Pickup Airport for Air Import (Freight / Custom) */
 if (
   (service === "freight" || service === "custom") &&
@@ -386,7 +560,7 @@ if (
   const insertIndex = fields.findIndex(
     (f) => f.name === "incoterms"
   );
-
+ 
   if (insertIndex !== -1) {
     fields.splice(insertIndex + 1, 0, {
       name: "pickupAirport",
@@ -395,8 +569,8 @@ if (
     });
   }
 }
-
-
+ 
+ 
   /* ✅ Replace Liner Name → Coloader Name */
   if (
     (service === "freight" || service === "custom") &&
@@ -413,7 +587,7 @@ if (
         : field
     );
   }
-
+ 
   /* ✅ Add Pickup fields */
   if (incoterms && PICKUP_ONLY.includes(incoterms)) {
     fields.push(
@@ -423,7 +597,7 @@ if (
       { name: "pickupContact", label: "Pickup Contact", type: "input" }
     );
   }
-
+ 
   /* ✅ Add Pickup + Delivery fields */
   if (incoterms && PICKUP_AND_DELIVERY.includes(incoterms)) {
     fields.push(
@@ -431,14 +605,14 @@ if (
       { name: "pickupZip", label: "Pickup Zip Code", type: "input" },
       { name: "pickupAddress", label: "Pickup Address", type: "input" },
       { name: "pickupContact", label: "Pickup Contact", type: "input" },
-
+ 
       { name: "deliveryLocation", label: "Delivery Location", type: "input" },
       { name: "deliveryZip", label: "Delivery Zip Code", type: "input" },
       { name: "deliveryAddress", label: "Delivery Address", type: "input" },
       { name: "deliveryContact", label: "Delivery Contact", type: "input" }
     );
   }
-
+ 
   /* ✅ KEEP YOUR EXISTING LOGIC */
   if (service === "custom" && nature === "import") {
     fields = [
@@ -446,14 +620,14 @@ if (
       { name: "deliveryType", label: "Delivery Type", type: "select" },
     ];
   }
-
+ 
   return fields;
 };
-
+ 
  
   const handleValuesChange = (_, allValues) => {
   const cargo = allValues.cargo || [];
-
+ 
   cargo.forEach((item, index) => {
     if (
       item?.length &&
@@ -463,7 +637,7 @@ if (
       item?.dimensionUnit
     ) {
       let volume = 0;
-
+ 
       /* ✈️ AIR (Volumetric Weight) */
       if (transport === "air") {
         if (item.dimensionUnit === "cm") {
@@ -476,7 +650,7 @@ if (
             item.packages;
         }
       }
-
+ 
       /* 🚢 SEA (CBM) */
       else if (transport === "seaFCL" || transport === "seaLCL") {
         if (item.dimensionUnit === "cm") {
@@ -493,7 +667,7 @@ if (
             item.packages;
         }
       }
-
+ 
       form.setFieldValue(
         ["cargo", index, "volume"],
         Number(volume.toFixed(3))
@@ -501,12 +675,74 @@ if (
     }
   });
 };
-
  
-  const onFinish = (values) => {
-    console.log('Form submitted:', values);
-    message.success('Form submitted successfully!');
-  };
+ 
+ const onFinish = async (values) => {
+  try {
+    const payload = {
+  service: values.service,
+  nature: values.nature,
+  transport: values.transport,
+
+  organization: values.organization,
+  contact_name: values.contactName,
+  job_title: values.jobTitle,
+  mobile: values.mobile,
+  email: values.email,
+  whatsapp: values.whatsapp,
+  city: values.city,
+
+  shipping_info: {
+    place_of_receipt: values.placeOfReceipt,
+    incoterms: values.incoterms,
+    pickup_cfs: values.pickupCFS,
+    consignee_category: values.consigneeCategory,
+    clearance_type: values.clearanceType,
+    airline_name: values.airlineName,
+    liner_name: values.linerName,
+    pickup_location: values.pickupLocation,
+    pickup_zip: values.pickupZip,
+    pickup_address: values.pickupAddress,
+    pickup_contact: values.pickupContact,
+    delivery_location: values.deliveryLocation,
+    delivery_zip: values.deliveryZip,
+    delivery_address: values.deliveryAddress,
+    delivery_contact: values.deliveryContact
+  },
+
+  routing: [
+    ...(values.airports || []),
+    ...(values.ports || [])
+  ],
+
+  cargo: (values.cargo || []).map((item) => ({
+    commodity: item.commodity,
+    cargo_type: item.cargoType,
+    packages: item.packages,
+    packing_type: item.packingType,
+    no_of_container: item.noOfContainer,
+    container_type: item.containerType,
+    gross: item.gross,
+    net: item.net,
+    dimension_unit: item.dimensionUnit,
+    length: item.length,
+    breadth: item.breadth,
+    height: item.height,
+    volume: item.volume,
+    remarks: item.remarks,
+  })),
+};
+    console.log(payload)
+    await api.post("api/enquiry/create/", payload);
+
+    message.success("Enquiry saved successfully");
+    form.resetFields();
+
+  } catch (error) {
+    console.log("ERROR RESPONSE:", error.response?.data);
+    message.error("Failed to save enquiry");
+  }
+};
  
   return (
     <div style={{ padding: 20, background: "#f5f5f5" }}>
@@ -556,34 +792,34 @@ if (
           <Row gutter={16}>
   {(() => {
     const fields = getShippingFields();
-
+ 
     const repeaterIndex = fields.findIndex(
       (f) => f.type === "airportRepeater" || f.type === "portRepeater"
     );
-
+ 
     const beforeRepeater =
       repeaterIndex !== -1 ? fields.slice(0, repeaterIndex) : fields;
-
+ 
     const repeaterField =
       repeaterIndex !== -1 ? fields[repeaterIndex] : null;
-
+ 
     const afterRepeater =
       repeaterIndex !== -1 ? fields.slice(repeaterIndex + 1) : [];
-
+ 
     const pickupFields = afterRepeater.filter((f) =>
       f.name?.startsWith("pickup")
     );
-
+ 
     const deliveryFields = afterRepeater.filter((f) =>
       f.name?.startsWith("delivery")
     );
-
+ 
     const normalFields = afterRepeater.filter(
       (f) =>
         !f.name?.startsWith("pickup") &&
         !f.name?.startsWith("delivery")
     );
-
+ 
     return (
       <>
         {/* BEFORE REPEATER */}
@@ -594,14 +830,14 @@ if (
             </Form.Item>
           </Col>
         ))}
-
+ 
         {/* REPEATER */}
         {repeaterField && (
           <Col span={24} key={repeaterField.name}>
             {renderField(repeaterField)}
           </Col>
         )}
-
+ 
         {/* ✅ PICKUP ROW (Single Row) */}
         {pickupFields.length > 0 && (
           <Col span={24}>
@@ -616,7 +852,7 @@ if (
             </Row>
           </Col>
         )}
-
+ 
         {/* ✅ DELIVERY ROW (Single Row) */}
         {deliveryFields.length > 0 && (
           <Col span={24}>
@@ -631,7 +867,7 @@ if (
             </Row>
           </Col>
         )}
-
+ 
         {/* REMAINING FIELDS */}
         {normalFields.map((field) => (
           <Col span={8} key={field.name}>
@@ -644,7 +880,7 @@ if (
     );
   })()}
 </Row>
-
+ 
         </Card>
  
         <Card title="Cargo Details" style={{ marginBottom: 20 }}>
@@ -699,6 +935,31 @@ if (
                           <Input />
                         </Form.Item>
                       </Col>
+
+                      {/* ✅ SEA ONLY FIELDS */}
+{(transport === "seaFCL" || transport === "seaLCL") && (
+  <>
+    <Col span={8}>
+      <Form.Item
+        name={[field.name, "noOfContainer"]}
+        label="No of Container"
+      >
+        <InputNumber style={{ width: "100%" }} />
+      </Form.Item>
+    </Col>
+
+    <Col span={8}>
+      <Form.Item
+        name={[field.name, "containerType"]}
+        label="Container Type"
+      >
+        <Select placeholder="Select Container Type">
+          
+        </Select>
+      </Form.Item>
+    </Col>
+  </>
+)}
  
                       <Col span={8}>
                         <Form.Item name={[field.name, "gross"]} label="Gross Weight">
@@ -717,13 +978,13 @@ if (
   <Select>
     <Option value="cm">CM</Option>
     <Option value="inch">INCH</Option>
-
+ 
     {(transport === "seaFCL" || transport === "seaLCL") && (
       <Option value="mm">MM</Option>
     )}
   </Select>
 </Form.Item>
-
+ 
                       </Col>
  
                       <Col span={5}>
@@ -812,9 +1073,11 @@ if (
           </Row>
         </Card>
  
-        <Button type="primary" htmlType="submit">
-          SUBMIT
-        </Button>
+       {!hideSubmit && (
+  <Button type="primary" htmlType="submit">
+    SUBMIT
+  </Button>
+)}
       </Form>
     </div>
   );
